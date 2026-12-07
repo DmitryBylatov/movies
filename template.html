@@ -1933,6 +1933,34 @@ const APP_VERSION = '__APP_VERSION__';
     }
     return cursor;
   }
+  function addPdfLink(pdf, page, x, y, width, height, url) {
+    try {
+      const annotation = pdf.context.obj({
+        Type: 'Annot',
+        Subtype: 'Link',
+        Rect: [x, y, x + width, y + height],
+        Border: [0, 0, 0],
+        A: { Type: 'Action', S: 'URI', URI: url },
+      });
+      page.node.addAnnot(pdf.context.register(annotation));
+    } catch (error) {
+      console.warn('PDF link annotation failed', error);
+    }
+  }
+  function addPdfInternalLink(pdf, page, x, y, width, height, targetPage) {
+    try {
+      const annotation = pdf.context.obj({
+        Type: 'Annot',
+        Subtype: 'Link',
+        Rect: [x, y, x + width, y + height],
+        Border: [0, 0, 0],
+        Dest: [targetPage.ref, 'XYZ', 0, targetPage.getHeight(), 0],
+      });
+      page.node.addAnnot(pdf.context.register(annotation));
+    } catch (error) {
+      console.warn('PDF internal link failed', error);
+    }
+  }
   async function loadPdfAssets() {
     if (pdfAssetsPromise) return pdfAssetsPromise;
     pdfAssetsPromise = (async () => {
@@ -1953,8 +1981,9 @@ const APP_VERSION = '__APP_VERSION__';
     const assets = await loadPdfAssets();
     const documentPdf = await PDFDocument.create();
     documentPdf.registerFontkit(window.PolkaPDF.fontkit);
-    const title = categories.length === 1 ? SHARE_CATEGORIES[categories[0]].title : 'Мои списки';
-    const categoryLine = categories.map((category) => SHARE_CATEGORIES[category].title).join(' · ');
+    const categoryOrder = ['good', 'waitlist', 'watched'];
+    const selectedOrder = categoryOrder.filter((category) => categories.includes(category));
+    const title = selectedOrder.length === 1 ? SHARE_CATEGORIES[selectedOrder[0]].title : 'Мои списки';
     documentPdf.setTitle('Полка — ' + title);
     documentPdf.setAuthor('Полка');
     documentPdf.setCreator('Полка');
@@ -1973,8 +2002,11 @@ const APP_VERSION = '__APP_VERSION__';
     const amber = rgb(0.847, 0.643, 0.36);
     const muted = rgb(0.604, 0.584, 0.549);
     const dark = rgb(0.039, 0.043, 0.051);
+    const siteUrl = 'https://dmitrybylatov.github.io/movies/';
+    const siteLabel = 'dmitrybylatov.github.io/movies';
     const date = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
     const addBackground = (page) => page.drawImage(background, { x: 0, y: 0, width: pageWidth, height: pageHeight });
+
     const cover = documentPdf.addPage([pageWidth, pageHeight]);
     addBackground(cover);
     cover.drawRectangle({ x: 0, y: 0, width: pageWidth, height: pageHeight, color: dark, opacity: 0.2 });
@@ -1982,73 +2014,117 @@ const APP_VERSION = '__APP_VERSION__';
     cover.drawText('ПОЛКА', { x: icon ? 90 : 24, y: 766, size: 29, font: display, color: cream });
     cover.drawLine({ start: { x: 24, y: 724 }, end: { x: 366, y: 724 }, thickness: 0.7, color: amber, opacity: 0.7 });
     cover.drawText(title, { x: 24, y: 650, size: 29, font: display, color: cream });
-    if (categories.length > 1) {
-      cover.drawText(categoryLine, { x: 26, y: 625, size: 8.5, font: regular, color: amber });
-    }
-    cover.drawText(items.length + ' ' + plural(items.length, ['произведение', 'произведения', 'произведений']), { x: 26, y: 587, size: 12, font: regular, color: muted });
-    cover.drawText('Собрано ' + date, { x: 26, y: 556, size: 9.5, font: regular, color: muted });
-    cover.drawText('Версия ' + APP_VERSION, { x: 26, y: 541, size: 8.5, font: regular, color: muted });
-    cover.drawText('Сортировка по оценке', { x: 26, y: 526, size: 8.5, font: regular, color: muted });
+    cover.drawText(items.length + ' ' + plural(items.length, ['произведение', 'произведения', 'произведений']), { x: 26, y: 615, size: 12, font: regular, color: muted });
+    cover.drawText('Собрано ' + date, { x: 26, y: 578, size: 9.5, font: regular, color: muted });
+    cover.drawText('Версия ' + APP_VERSION, { x: 26, y: 563, size: 8.5, font: regular, color: muted });
+    cover.drawText('Сортировка по оценке', { x: 26, y: 548, size: 8.5, font: regular, color: muted });
     if (qr) {
       cover.drawRectangle({ x: 262, y: 52, width: 104, height: 104, color: cream });
       cover.drawImage(qr, { x: 269, y: 59, width: 90, height: 90 });
     }
-    const newContentPage = (pageNumber) => {
+    cover.drawText(siteLabel, { x: 26, y: 38, size: 7, font: regular, color: muted });
+    const siteWidth = regular.widthOfTextAtSize(siteLabel, 7);
+    addPdfLink(documentPdf, cover, 24, 35, siteWidth + 4, 12, siteUrl);
+
+    const tocPage = documentPdf.addPage([pageWidth, pageHeight]);
+    addBackground(tocPage);
+    const tocEntries = [];
+
+    const newSectionPage = (category, continuation) => {
       const page = documentPdf.addPage([pageWidth, pageHeight]);
       addBackground(page);
-      page.drawText('ПОЛКА', { x: 24, y: 812, size: 7, font: semibold, color: amber });
-      const label = categories.length === 1 ? title.toUpperCase() : 'ПОДБОРКА';
-      const labelWidth = semibold.widthOfTextAtSize(label, 6.5);
-      page.drawText(label, { x: pageWidth - 24 - labelWidth, y: 812, size: 6.5, font: semibold, color: muted });
-      page.drawText(date, { x: 24, y: 800, size: 6.5, font: regular, color: muted });
-      page.drawLine({ start: { x: 24, y: 791 }, end: { x: 366, y: 791 }, thickness: 0.4, color: amber, opacity: 0.4 });
-      page.drawText('СДЕЛАНО В ПОЛКЕ', { x: 24, y: 24, size: 6.5, font: semibold, color: muted });
-      const pageLabel = String(pageNumber);
-      const pageLabelWidth = regular.widthOfTextAtSize(pageLabel, 7);
-      page.drawText(pageLabel, { x: pageWidth - 24 - pageLabelWidth, y: 24, size: 7, font: regular, color: muted });
+      page.drawText('ПОЛКА', { x: 24, y: 816, size: 6.5, font: semibold, color: amber });
+      page.drawText(SHARE_CATEGORIES[category].title.toUpperCase(), { x: 24, y: continuation ? 789 : 787, size: continuation ? 12 : 23, font: display, color: cream });
+      const sectionDateWidth = regular.widthOfTextAtSize(date, 6.5);
+      page.drawText(date, { x: 366 - sectionDateWidth, y: 816, size: 6.5, font: regular, color: muted });
+      if (continuation) {
+        page.drawText('продолжение', { x: 24, y: 773, size: 7, font: regular, color: muted });
+      }
+      page.drawLine({ start: { x: 24, y: 756 }, end: { x: 366, y: 756 }, thickness: 0.5, color: amber, opacity: 0.45 });
       return page;
     };
-    for (let index = 0; index < items.length; index++) {
-      const item = items[index];
-      const film = item.film;
-      const page = newContentPage(index + 1);
-      const top = 772;
-      let posterBytes = null;
-      if (film.posterFile) {
-        try { posterBytes = await imageToJpeg(film.posterFile, 260); } catch {}
+
+    for (const category of selectedOrder) {
+      const categoryItems = items.filter((item) => item.category === category);
+      let page = newSectionPage(category, false);
+      tocEntries.push({ category, count: categoryItems.length, page, pageNumber: documentPdf.getPages().length });
+      let cursorY = 738;
+      let rowOnPage = 0;
+      for (const item of categoryItems) {
+        const film = item.film;
+        const note = item.entry.note || '';
+        const criteria = item.entry.status === 'good'
+          ? GOOD_CRITERIA.map(([key, label]) => label + ' ' + (item.entry.scores[key] || 0)).join(' · ')
+          : '';
+        const meta = [film.year, film.country.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
+        const titleLines = pdfLines(film.title, semibold, 15.5, 216);
+        const metaLines = pdfLines(meta, regular, 8, 216);
+        const criteriaLines = criteria ? pdfLines(criteria, regular, 7.5, 216) : [];
+        const noteLines = note ? pdfLines(note, regular, 9, 216) : [];
+        const textHeight = titleLines.length * 18 + metaLines.length * 10 + 25 + criteriaLines.length * 10 + (note ? 12 + noteLines.length * 12 : 0);
+        const blockHeight = Math.max(168, textHeight + 18);
+        if (cursorY - blockHeight < 28) {
+          page = newSectionPage(category, true);
+          cursorY = 738;
+          rowOnPage = 0;
+        }
+        const top = cursorY;
+        const posterLeft = rowOnPage % 2 === 0;
+        const posterX = posterLeft ? 24 : 254;
+        const textX = posterLeft ? 150 : 24;
+        let posterBytes = null;
+        if (film.posterFile) {
+          try { posterBytes = await imageToJpeg(film.posterFile, 260); } catch {}
+        }
+        if (posterBytes) {
+          try {
+            const poster = await documentPdf.embedJpg(posterBytes);
+            page.drawImage(poster, { x: posterX, y: top - 168, width: 112, height: 168 });
+          } catch {}
+        } else {
+          page.drawRectangle({ x: posterX, y: top - 168, width: 112, height: 168, color: dark, borderColor: amber, borderWidth: 0.4 });
+          drawPdfText(page, film.title, posterX + 6, top - 80, { size: 8.5, font: regular, color: muted, maxWidth: 100, lineHeight: 10 });
+        }
+        let textY = top - 14;
+        textY = drawPdfText(page, film.title, textX, textY, { size: 15.5, font: semibold, color: cream, maxWidth: 216, lineHeight: 18 }) - 4;
+        textY = drawPdfText(page, meta, textX, textY, { size: 8, font: regular, color: muted, maxWidth: 216, lineHeight: 10 }) - 3;
+        const score = shareScore(item);
+        page.drawText(score ? formatShareScore(score) + ' / 10' : '—', { x: textX, y: textY - 5, size: 20, font: display, color: amber });
+        textY -= 24;
+        if (criteria) {
+          textY = drawPdfText(page, criteria, textX, textY, { size: 7.5, font: regular, color: muted, maxWidth: 216, lineHeight: 10 });
+        }
+        if (note) {
+          page.drawText('ЗАМЕТКА', { x: textX, y: textY - 2, size: 6, font: semibold, color: amber });
+          drawPdfText(page, note, textX, textY - 14, { size: 9, font: regular, color: cream, maxWidth: 216, lineHeight: 12 });
+        }
+        if (rowOnPage > 0) {
+          page.drawLine({ start: { x: 24, y: top + 10 }, end: { x: 366, y: top + 10 }, thickness: 0.35, color: amber, opacity: 0.28 });
+        }
+        cursorY = top - blockHeight - 10;
+        rowOnPage++;
       }
-      if (posterBytes) {
-        try {
-          const poster = await documentPdf.embedJpg(posterBytes);
-          page.drawImage(poster, { x: 24, y: top - 168, width: 112, height: 168 });
-        } catch {}
-      } else {
-        page.drawRectangle({ x: 24, y: top - 168, width: 112, height: 168, color: dark, borderColor: amber, borderWidth: 0.4 });
-        drawPdfText(page, film.title, 30, top - 80, { size: 9, font: regular, color: muted, maxWidth: 98, lineHeight: 11 });
-      }
-      let rightY = top + 2;
-      if (categories.length > 1) {
-        page.drawText(item.categoryTitle.toUpperCase(), { x: 150, y: rightY - 6, size: 6, font: semibold, color: amber });
-        rightY -= 18;
-      }
-      rightY = drawPdfText(page, film.title, 150, rightY, { size: 16, font: semibold, color: cream, maxWidth: 216, lineHeight: 19 }) - 4;
-      const meta = [film.year, film.country.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
-      rightY = drawPdfText(page, meta, 150, rightY, { size: 8, font: regular, color: muted, maxWidth: 216, lineHeight: 10 }) - 3;
-      const score = shareScore(item);
-      page.drawText(score ? formatShareScore(score) + ' / 10' : '—', { x: 150, y: rightY - 5, size: 21, font: display, color: amber });
-      rightY -= 27;
-      const criteria = item.entry.status === 'good'
-        ? GOOD_CRITERIA.map(([key, label]) => label + ' ' + (item.entry.scores[key] || 0)).join(' · ')
-        : '';
-      if (criteria) {
-        rightY = drawPdfText(page, criteria, 150, rightY, { size: 7.5, font: regular, color: muted, maxWidth: 216, lineHeight: 10 });
-      }
-      const note = item.entry.note || '';
-      if (note) {
-        const noteTop = top - 190;
-        page.drawText('ЗАМЕТКА', { x: 24, y: noteTop, size: 6.5, font: semibold, color: amber });
-        drawPdfText(page, note, 24, noteTop - 15, { size: 9.5, font: regular, color: cream, maxWidth: 342, lineHeight: 13 });
-      }
+    }
+
+    tocPage.drawText('ПОЛКА', { x: 24, y: 812, size: 7, font: semibold, color: amber });
+    tocPage.drawText('Содержание', { x: 24, y: 760, size: 26, font: display, color: cream });
+    tocPage.drawLine({ start: { x: 24, y: 742 }, end: { x: 366, y: 742 }, thickness: 0.5, color: amber, opacity: 0.55 });
+    tocPage.drawText(siteLabel, { x: 24, y: 38, size: 7, font: regular, color: muted });
+    addPdfLink(documentPdf, tocPage, 22, 35, siteWidth + 4, 12, siteUrl);
+    let tocY = 690;
+    for (const entry of tocEntries) {
+      const categoryTitle = SHARE_CATEGORIES[entry.category].title;
+      tocPage.drawText(categoryTitle, { x: 24, y: tocY, size: 16, font: semibold, color: cream });
+      tocPage.drawText(entry.count + ' ' + plural(entry.count, ['произведение', 'произведения', 'произведений']), { x: 24, y: tocY - 16, size: 8, font: regular, color: muted });
+      const pageText = String(entry.pageNumber);
+      const pageTextWidth = regular.widthOfTextAtSize(pageText, 10);
+      tocPage.drawText(pageText, { x: 366 - pageTextWidth, y: tocY, size: 10, font: regular, color: amber });
+      addPdfInternalLink(documentPdf, tocPage, 24, tocY - 8, 342, 30, entry.page);
+      tocY -= 52;
+    }
+    const pages = documentPdf.getPages();
+    for (let i = 1; i < pages.length; i++) {
+      pages[i].drawText(String(i + 1), { x: pageWidth - 24 - 5, y: 24, size: 7, font: regular, color: muted });
     }
     return documentPdf.save();
   }
