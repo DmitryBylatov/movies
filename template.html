@@ -1074,7 +1074,7 @@
     </button>
     <p class="eyebrow">Поделиться</p>
     <h2 id="shareTitle">PDF-подборка</h2>
-    <p class="dialog-sub">Выбери раздел, отметь произведения и отправь аккуратный PDF. Снятые галочки не попадут в файл.</p>
+    <p class="dialog-sub">Выбери один или несколько разделов, отметь произведения и отправь аккуратный PDF. Снятые галочки не попадут в файл.</p>
     <div class="share-categories" id="shareCategories" role="group" aria-label="Раздел для PDF">
       <button class="share-category" type="button" data-share-category="watched"><span>Просмотрено</span><b id="shareCountWatched">0</b></button>
       <button class="share-category" type="button" data-share-category="waitlist"><span>Лист ожидания</span><b id="shareCountWaitlist">0</b></button>
@@ -1374,7 +1374,7 @@ const APP_VERSION = '__APP_VERSION__';
   let deleted = initial.deleted;
   let quickLinks = loadQuickLinks();
   let editingLinkSlot = -1;
-  let shareCategory = 'good';
+  let shareChosen = new Set(['good']);
   let shareItems = [];
   let shareSelected = new Set();
   let pdfAssetsPromise = null;
@@ -1671,17 +1671,19 @@ const APP_VERSION = '__APP_VERSION__';
   function formatShareScore(value) {
     return Number(value).toFixed(1).replace('.', ',');
   }
-  function shareScoreCaption(item) {
-    if (item.entry.status === 'watched') return 'Моя оценка ' + item.entry.rating + '/10';
-    if (item.entry.status === 'good') return 'Средняя ' + formatShareScore(goodAvgValue(item.entry));
-    return item.film.rating != null ? 'Кинопоиск ' + fmtRating(item.film.rating) : 'Без оценки';
-  }
-  function getShareItems(category) {
+  function getShareItems(categories) {
+    const selectedCategories = new Set(categories);
     const out = [];
     for (const [id, entry] of Object.entries(entries)) {
-      if (entry.status !== category) continue;
+      if (!selectedCategories.has(entry.status)) continue;
       const film = DATA.find((item) => String(item.id) === id);
-      if (film) out.push({ id, entry, film });
+      if (film) out.push({
+        id,
+        entry,
+        film,
+        category: entry.status,
+        categoryTitle: SHARE_CATEGORIES[entry.status].title,
+      });
     }
     out.sort((a, b) => shareScore(b) - shareScore(a) || a.film.title.localeCompare(b.film.title, 'ru'));
     return out;
@@ -1698,8 +1700,8 @@ const APP_VERSION = '__APP_VERSION__';
     shareCategories.querySelectorAll('[data-share-category]').forEach((button) => {
       const category = button.dataset.shareCategory;
       button.disabled = counts[category] === 0;
-      button.classList.toggle('is-active', category === shareCategory);
-      button.setAttribute('aria-pressed', String(category === shareCategory));
+      button.classList.toggle('is-active', shareChosen.has(category));
+      button.setAttribute('aria-pressed', String(shareChosen.has(category)));
     });
   }
   function renderShareList() {
@@ -1710,7 +1712,7 @@ const APP_VERSION = '__APP_VERSION__';
     shareToggleAll.disabled = shareItems.length === 0;
     shareGenerate.disabled = selectedCount === 0;
     if (!shareItems.length) {
-      shareList.innerHTML = '<div class="share-list-empty">В этом разделе пока пусто.</div>';
+      shareList.innerHTML = '<div class="share-list-empty">В выбранных разделах пока пусто.</div>';
       return;
     }
     shareList.innerHTML = shareItems.map((item) => {
@@ -1718,7 +1720,10 @@ const APP_VERSION = '__APP_VERSION__';
         ? '<img class="share-item-poster" src="' + esc(item.film.posterFile) + '" alt="" loading="lazy">'
         : '<span class="share-item-poster is-empty">нет<br>постера</span>';
       const checked = shareSelected.has(item.id) ? ' checked' : '';
-      const meta = [item.film.year, item.film.country[0], shareScoreCaption(item)].filter(Boolean).join(' · ');
+      const metaParts = [];
+      if (shareChosen.size > 1) metaParts.push(item.categoryTitle);
+      metaParts.push(item.film.year, item.film.country[0]);
+      const meta = metaParts.filter(Boolean).join(' · ');
       return '<label class="share-item">' +
         '<input type="checkbox" data-share-id="' + esc(item.id) + '"' + checked + '>' +
         poster +
@@ -1727,11 +1732,20 @@ const APP_VERSION = '__APP_VERSION__';
       '</label>';
     }).join('');
   }
-  function selectShareCategory(category) {
+  function toggleShareCategory(category) {
     if (!SHARE_CATEGORIES[category]) return;
-    shareCategory = category;
-    shareItems = getShareItems(category);
-    shareSelected = new Set(shareItems.map((item) => item.id));
+    const wasSelected = shareChosen.has(category);
+    const previous = new Set(shareSelected);
+    if (wasSelected) shareChosen.delete(category);
+    else shareChosen.add(category);
+    shareItems = getShareItems([...shareChosen]);
+    const available = new Set(shareItems.map((item) => item.id));
+    if (!wasSelected) {
+      for (const item of shareItems) {
+        if (item.category === category) previous.add(item.id);
+      }
+    }
+    shareSelected = new Set([...previous].filter((id) => available.has(id)));
     shareStatus.textContent = '';
     renderShareCategories();
     renderShareList();
@@ -1741,8 +1755,8 @@ const APP_VERSION = '__APP_VERSION__';
       showToast('Пока нечем поделиться — добавь что-нибудь в личные списки.');
       return;
     }
-    shareCategory = countStatus('good') ? 'good' : (countStatus('watched') ? 'watched' : 'waitlist');
-    shareItems = getShareItems(shareCategory);
+    shareChosen = new Set([countStatus('good') ? 'good' : (countStatus('watched') ? 'watched' : 'waitlist')]);
+    shareItems = getShareItems([...shareChosen]);
     shareSelected = new Set(shareItems.map((item) => item.id));
     shareStatus.textContent = '';
     renderShareCategories();
@@ -1758,17 +1772,19 @@ const APP_VERSION = '__APP_VERSION__';
       shareStatus.textContent = 'PDF-модуль не загрузился. Перезапусти приложение.';
       return;
     }
+    const categories = [...shareChosen];
     const selected = shareItems.filter((item) => shareSelected.has(item.id));
-    if (!selected.length) {
+    if (!selected.length || !categories.length) {
       shareStatus.textContent = 'Выбери хотя бы одно произведение.';
       return;
     }
     shareGenerate.disabled = true;
     shareStatus.textContent = 'Собираю PDF…';
     try {
-      const bytes = await buildSharePdf(shareCategory, selected);
+      const bytes = await buildSharePdf(categories, selected);
       const stamp = new Date().toISOString().slice(0, 10);
-      await sharePdfFile(bytes, 'polka-' + SHARE_CATEGORIES[shareCategory].file + '-' + stamp + '.pdf');
+      const fileKey = categories.length === 1 ? SHARE_CATEGORIES[categories[0]].file : 'selection';
+      await sharePdfFile(bytes, 'polka-' + fileKey + '-' + stamp + '.pdf');
       shareStatus.textContent = 'PDF готов.';
       setTimeout(closeShareModal, 500);
     } catch (error) {
@@ -1920,23 +1936,26 @@ const APP_VERSION = '__APP_VERSION__';
   async function loadPdfAssets() {
     if (pdfAssetsPromise) return pdfAssetsPromise;
     pdfAssetsPromise = (async () => {
-      const [regular, semibold, display, qr, background] = await Promise.all([
+      const [regular, semibold, display, qr, icon, background] = await Promise.all([
         fetchBytes('fonts/pdf-inter-regular.woff'),
         fetchBytes('fonts/pdf-inter-semibold.woff'),
         fetchBytes('fonts/pdf-cormorant-semibold.woff'),
         fetchBytes('assets/qr-code.png'),
+        fetchBytes('assets/icon.png'),
         makePdfBackground(),
       ]);
-      return { regular, semibold, display, qr, background };
+      return { regular, semibold, display, qr, icon, background };
     })();
     return pdfAssetsPromise;
   }
-  async function buildSharePdf(category, items) {
+  async function buildSharePdf(categories, items) {
     const { PDFDocument, rgb } = window.PolkaPDF;
     const assets = await loadPdfAssets();
     const documentPdf = await PDFDocument.create();
     documentPdf.registerFontkit(window.PolkaPDF.fontkit);
-    documentPdf.setTitle('Полка — ' + SHARE_CATEGORIES[category].title);
+    const title = categories.length === 1 ? SHARE_CATEGORIES[categories[0]].title : 'Мои списки';
+    const categoryLine = categories.map((category) => SHARE_CATEGORIES[category].title).join(' · ');
+    documentPdf.setTitle('Полка — ' + title);
     documentPdf.setAuthor('Полка');
     documentPdf.setCreator('Полка');
     documentPdf.setSubject('PDF-подборка из личной фильмотеки');
@@ -1945,98 +1964,91 @@ const APP_VERSION = '__APP_VERSION__';
     const display = await documentPdf.embedFont(assets.display, { subset: true });
     const background = await documentPdf.embedJpg(assets.background);
     let qr = null;
+    let icon = null;
     try { qr = await documentPdf.embedPng(assets.qr); } catch {}
-    const pageWidth = 595.28;
-    const pageHeight = 841.89;
+    try { icon = await documentPdf.embedPng(assets.icon); } catch {}
+    const pageWidth = 390;
+    const pageHeight = 844;
     const cream = rgb(0.949, 0.925, 0.882);
     const amber = rgb(0.847, 0.643, 0.36);
     const muted = rgb(0.604, 0.584, 0.549);
     const dark = rgb(0.039, 0.043, 0.051);
     const date = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-    const title = SHARE_CATEGORIES[category].title;
     const addBackground = (page) => page.drawImage(background, { x: 0, y: 0, width: pageWidth, height: pageHeight });
     const cover = documentPdf.addPage([pageWidth, pageHeight]);
     addBackground(cover);
     cover.drawRectangle({ x: 0, y: 0, width: pageWidth, height: pageHeight, color: dark, opacity: 0.2 });
-    cover.drawText('ПОЛКА', { x: 48, y: 742, size: 43, font: display, color: cream });
-    cover.drawText('ИЗ МОЕГО ПРИЛОЖЕНИЯ', { x: 50, y: 720, size: 7.5, font: semibold, color: amber });
-    cover.drawLine({ start: { x: 48, y: 695 }, end: { x: 547, y: 695 }, thickness: 0.7, color: amber, opacity: 0.7 });
-    cover.drawText(title, { x: 48, y: 610, size: 35, font: display, color: cream });
-    cover.drawText(items.length + ' ' + plural(items.length, ['произведение', 'произведения', 'произведений']), { x: 50, y: 575, size: 13, font: regular, color: muted });
-    cover.drawText('Собрано ' + date, { x: 50, y: 540, size: 10, font: regular, color: muted });
-    cover.drawText('Версия ' + APP_VERSION, { x: 50, y: 524, size: 9, font: regular, color: muted });
-    cover.drawText('Сортировка по оценке', { x: 50, y: 508, size: 9, font: regular, color: muted });
-    if (qr) {
-      cover.drawRectangle({ x: 420, y: 54, width: 127, height: 127, color: cream });
-      cover.drawImage(qr, { x: 428, y: 62, width: 111, height: 111 });
-      cover.drawText('Сайт Полки', { x: 420, y: 38, size: 8, font: semibold, color: muted });
+    if (icon) cover.drawImage(icon, { x: 24, y: 746, width: 54, height: 54 });
+    cover.drawText('ПОЛКА', { x: icon ? 90 : 24, y: 766, size: 29, font: display, color: cream });
+    cover.drawLine({ start: { x: 24, y: 724 }, end: { x: 366, y: 724 }, thickness: 0.7, color: amber, opacity: 0.7 });
+    cover.drawText(title, { x: 24, y: 650, size: 29, font: display, color: cream });
+    if (categories.length > 1) {
+      cover.drawText(categoryLine, { x: 26, y: 625, size: 8.5, font: regular, color: amber });
     }
-    let contentPage = null;
-    let cursorY = 0;
-    const newContentPage = () => {
-      contentPage = documentPdf.addPage([pageWidth, pageHeight]);
-      addBackground(contentPage);
-      contentPage.drawText('ПОЛКА · ' + title.toUpperCase(), { x: 44, y: 806, size: 7.5, font: semibold, color: amber });
-      contentPage.drawText(date, { x: 44, y: 794, size: 7, font: regular, color: muted });
-      cursorY = 765;
+    cover.drawText(items.length + ' ' + plural(items.length, ['произведение', 'произведения', 'произведений']), { x: 26, y: 587, size: 12, font: regular, color: muted });
+    cover.drawText('Собрано ' + date, { x: 26, y: 556, size: 9.5, font: regular, color: muted });
+    cover.drawText('Версия ' + APP_VERSION, { x: 26, y: 541, size: 8.5, font: regular, color: muted });
+    cover.drawText('Сортировка по оценке', { x: 26, y: 526, size: 8.5, font: regular, color: muted });
+    if (qr) {
+      cover.drawRectangle({ x: 262, y: 52, width: 104, height: 104, color: cream });
+      cover.drawImage(qr, { x: 269, y: 59, width: 90, height: 90 });
+    }
+    const newContentPage = (pageNumber) => {
+      const page = documentPdf.addPage([pageWidth, pageHeight]);
+      addBackground(page);
+      page.drawText('ПОЛКА', { x: 24, y: 812, size: 7, font: semibold, color: amber });
+      const label = categories.length === 1 ? title.toUpperCase() : 'ПОДБОРКА';
+      const labelWidth = semibold.widthOfTextAtSize(label, 6.5);
+      page.drawText(label, { x: pageWidth - 24 - labelWidth, y: 812, size: 6.5, font: semibold, color: muted });
+      page.drawText(date, { x: 24, y: 800, size: 6.5, font: regular, color: muted });
+      page.drawLine({ start: { x: 24, y: 791 }, end: { x: 366, y: 791 }, thickness: 0.4, color: amber, opacity: 0.4 });
+      page.drawText('СДЕЛАНО В ПОЛКЕ', { x: 24, y: 24, size: 6.5, font: semibold, color: muted });
+      const pageLabel = String(pageNumber);
+      const pageLabelWidth = regular.widthOfTextAtSize(pageLabel, 7);
+      page.drawText(pageLabel, { x: pageWidth - 24 - pageLabelWidth, y: 24, size: 7, font: regular, color: muted });
+      return page;
     };
-    newContentPage();
     for (let index = 0; index < items.length; index++) {
       const item = items[index];
       const film = item.film;
+      const page = newContentPage(index + 1);
+      const top = 772;
       let posterBytes = null;
       if (film.posterFile) {
         try { posterBytes = await imageToJpeg(film.posterFile, 260); } catch {}
       }
-      const meta = [film.year, film.country.slice(0, 2).join(', '), film.genres.slice(0, 3).join(', ')].filter(Boolean).join(' · ');
-      const scoreText = shareScoreCaption(item);
-      const score = shareScore(item);
-      const criteria = item.entry.status === 'good'
-        ? GOOD_CRITERIA.map(([key, label]) => label + ' ' + (item.entry.scores[key] || 0)).join(' · ')
-        : '';
-      const note = item.entry.note || '';
-      const titleLines = pdfLines(film.title, semibold, 17, 338);
-      const metaLines = pdfLines(meta, regular, 9, 338);
-      const criteriaLines = criteria ? pdfLines(criteria, regular, 8.5, 338) : [];
-      const noteLines = note ? pdfLines(note, regular, 9.5, 338) : [];
-      const textHeight = titleLines.length * 20 + metaLines.length * 12 + 22 + criteriaLines.length * 11 + (note ? 17 + noteLines.length * 13 : 0);
-      const blockHeight = Math.max(146, textHeight + 8);
-      if (cursorY - blockHeight < 42) newContentPage();
-      const top = cursorY;
       if (posterBytes) {
         try {
           const poster = await documentPdf.embedJpg(posterBytes);
-          contentPage.drawImage(poster, { x: 44, y: top - 136, width: 91, height: 136 });
+          page.drawImage(poster, { x: 24, y: top - 168, width: 112, height: 168 });
         } catch {}
       } else {
-        contentPage.drawRectangle({ x: 44, y: top - 136, width: 91, height: 136, color: dark, borderColor: amber, borderWidth: 0.4 });
-        drawPdfText(contentPage, film.title, 50, top - 68, { size: 9, font: regular, color: muted, maxWidth: 78, lineHeight: 11 });
+        page.drawRectangle({ x: 24, y: top - 168, width: 112, height: 168, color: dark, borderColor: amber, borderWidth: 0.4 });
+        drawPdfText(page, film.title, 30, top - 80, { size: 9, font: regular, color: muted, maxWidth: 98, lineHeight: 11 });
       }
-      let rightY = top - 3;
-      rightY = drawPdfText(contentPage, film.title, 151, rightY, { size: 17, font: semibold, color: cream, maxWidth: 338, lineHeight: 20 }) - 2;
-      rightY = drawPdfText(contentPage, meta, 151, rightY, { size: 9, font: regular, color: muted, maxWidth: 338, lineHeight: 12 });
-      rightY -= 2;
-      contentPage.drawText(score ? formatShareScore(score) + ' / 10' : '—', { x: 151, y: rightY - 4, size: 20, font: display, color: amber });
-      rightY -= 24;
-      contentPage.drawText(scoreText, { x: 153, y: rightY, size: 8, font: regular, color: muted });
-      rightY -= 14;
+      let rightY = top + 2;
+      if (categories.length > 1) {
+        page.drawText(item.categoryTitle.toUpperCase(), { x: 150, y: rightY - 6, size: 6, font: semibold, color: amber });
+        rightY -= 18;
+      }
+      rightY = drawPdfText(page, film.title, 150, rightY, { size: 16, font: semibold, color: cream, maxWidth: 216, lineHeight: 19 }) - 4;
+      const meta = [film.year, film.country.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
+      rightY = drawPdfText(page, meta, 150, rightY, { size: 8, font: regular, color: muted, maxWidth: 216, lineHeight: 10 }) - 3;
+      const score = shareScore(item);
+      page.drawText(score ? formatShareScore(score) + ' / 10' : '—', { x: 150, y: rightY - 5, size: 21, font: display, color: amber });
+      rightY -= 27;
+      const criteria = item.entry.status === 'good'
+        ? GOOD_CRITERIA.map(([key, label]) => label + ' ' + (item.entry.scores[key] || 0)).join(' · ')
+        : '';
       if (criteria) {
-        rightY = drawPdfText(contentPage, criteria, 153, rightY, { size: 8.5, font: regular, color: muted, maxWidth: 338, lineHeight: 11 });
-        rightY -= 2;
+        rightY = drawPdfText(page, criteria, 150, rightY, { size: 7.5, font: regular, color: muted, maxWidth: 216, lineHeight: 10 });
       }
+      const note = item.entry.note || '';
       if (note) {
-        contentPage.drawText('ЗАМЕТКА', { x: 153, y: rightY - 2, size: 6.5, font: semibold, color: amber });
-        rightY -= 14;
-        rightY = drawPdfText(contentPage, note, 153, rightY, { size: 9.5, font: regular, color: cream, maxWidth: 338, lineHeight: 13 });
+        const noteTop = top - 190;
+        page.drawText('ЗАМЕТКА', { x: 24, y: noteTop, size: 6.5, font: semibold, color: amber });
+        drawPdfText(page, note, 24, noteTop - 15, { size: 9.5, font: regular, color: cream, maxWidth: 342, lineHeight: 13 });
       }
-      contentPage.drawLine({ start: { x: 44, y: top + 8 }, end: { x: 551, y: top + 8 }, thickness: 0.4, color: amber, opacity: 0.35 });
-      cursorY = top - blockHeight - 18;
-    }
-    const pages = documentPdf.getPages();
-    for (let i = 0; i < pages.length; i++) {
-      if (i === 0) continue;
-      pages[i].drawText(String(i), { x: pageWidth - 44, y: 30, size: 8, font: regular, color: muted });
-      pages[i].drawText('СДЕЛАНО В ПОЛКЕ', { x: 44, y: 30, size: 6.5, font: semibold, color: muted });
     }
     return documentPdf.save();
   }
@@ -2710,7 +2722,7 @@ const APP_VERSION = '__APP_VERSION__';
   sharePdfBtn.addEventListener('click', openShareModal);
   shareCategories.addEventListener('click', (event) => {
     const button = event.target.closest('[data-share-category]');
-    if (button && !button.disabled) selectShareCategory(button.dataset.shareCategory);
+    if (button && !button.disabled) toggleShareCategory(button.dataset.shareCategory);
   });
   shareList.addEventListener('change', (event) => {
     const input = event.target.closest('input[data-share-id]');

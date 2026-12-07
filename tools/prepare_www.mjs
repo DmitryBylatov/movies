@@ -44,6 +44,7 @@ for (const name of fs.readdirSync(vendorSrc)) {
 }
 fs.mkdirSync(path.join(www, "assets"), { recursive: true });
 fs.copyFileSync(path.join(root, "assets", "qr-code.png"), path.join(www, "assets", "qr-code.png"));
+fs.copyFileSync(path.join(root, "assets", "icon.png"), path.join(www, "assets", "icon.png"));
 
 // A local copy is useful when the app starts without a network connection.
 fs.mkdirSync(path.join(www, "data"), { recursive: true });
