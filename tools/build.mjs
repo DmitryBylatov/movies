@@ -3,6 +3,8 @@ import path from "node:path";
 
 const root = process.cwd();
 const payload = JSON.parse(await readFile(path.join(root, "data", "films.json"), "utf8"));
+const pkg = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+const appVersion = String(pkg.version || "1.0.0").replace(/\.0$/, "");
 const template = await readFile(path.join(root, "template.html"), "utf8");
 
 const stripIds = ["7378605", "628328", "7518867", "464475", "4541515", "6712328", "8958690", "9834156"];
@@ -121,6 +123,7 @@ const html = template
   .replaceAll("__SOURCE__", esc(payload.source))
   .replaceAll("__TOTAL__", String(total))
   .replaceAll("__TOTAL_LABEL__", totalLabel)
+  .replaceAll("__APP_VERSION__", appVersion)
   .replaceAll("__YEARS__", yearRange)
   .replaceAll("__FILMS__", String(filmCount))
   .replaceAll("__SERIES__", String(seriesCount))

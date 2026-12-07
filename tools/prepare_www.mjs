@@ -33,8 +33,20 @@ for (const name of fs.readdirSync(fontsSrc)) {
   fonts++;
 }
 
+// Local PDF engine and QR asset for offline export.
+const vendorSrc = path.join(root, "vendor");
+const vendorDst = path.join(www, "vendor");
+fs.mkdirSync(vendorDst, { recursive: true });
+for (const name of fs.readdirSync(vendorSrc)) {
+  const from = path.join(vendorSrc, name);
+  if (!fs.statSync(from).isFile()) continue;
+  fs.copyFileSync(from, path.join(vendorDst, name));
+}
+fs.mkdirSync(path.join(www, "assets"), { recursive: true });
+fs.copyFileSync(path.join(root, "assets", "qr-code.png"), path.join(www, "assets", "qr-code.png"));
+
 // A local copy is useful when the app starts without a network connection.
 fs.mkdirSync(path.join(www, "data"), { recursive: true });
 fs.copyFileSync(path.join(root, "data", "watched.json"), path.join(www, "data", "watched.json"));
 
-console.log(`www prepared: index.html, ${posters} posters, ${fonts} font files, data/watched.json`);
+console.log(`www prepared: index.html, ${posters} posters, ${fonts} font files, PDF assets, data/watched.json`);

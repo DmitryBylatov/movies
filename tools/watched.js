@@ -1,4 +1,5 @@
 const DATA = __DATA__;
+const APP_VERSION = '__APP_VERSION__';
 
 (function () {
   const grid = document.getElementById('grid');
@@ -44,6 +45,26 @@ const DATA = __DATA__;
   const linkSave = document.getElementById('linkSave');
   const linkDelete = document.getElementById('linkDelete');
   const linkCancel = document.getElementById('linkCancel');
+  const appVersionEl = document.getElementById('appVersion');
+  const updateCheck = document.getElementById('updateCheck');
+  const sharePdfBtn = document.getElementById('sharePdfBtn');
+  const shareModal = document.getElementById('shareModal');
+  const shareCategories = document.getElementById('shareCategories');
+  const shareList = document.getElementById('shareList');
+  const shareSelectionLabel = document.getElementById('shareSelectionLabel');
+  const shareToggleAll = document.getElementById('shareToggleAll');
+  const shareGenerate = document.getElementById('shareGenerate');
+  const shareCancel = document.getElementById('shareCancel');
+  const shareStatus = document.getElementById('shareStatus');
+  const shareCountWatched = document.getElementById('shareCountWatched');
+  const shareCountWaitlist = document.getElementById('shareCountWaitlist');
+  const shareCountGood = document.getElementById('shareCountGood');
+  const updateModal = document.getElementById('updateModal');
+  const updateTitle = document.getElementById('updateTitle');
+  const updateText = document.getElementById('updateText');
+  const updateNotes = document.getElementById('updateNotes');
+  const updateDownload = document.getElementById('updateDownload');
+  const updateClose = document.getElementById('updateClose');
   const mWaitView = document.getElementById('mWaitView');
   const mWaitViewText = document.getElementById('mWaitViewText');
   const mGoodView = document.getElementById('mGoodView');
@@ -103,6 +124,12 @@ const DATA = __DATA__;
   const STATUS_TITLES = { watched: '«Просмотрено»', waitlist: '«Лист ожидания»', good: '«Годнота»', trash: '«Корзина»' };
   const STATUS_TARGETS = { watched: '«Просмотрено»', waitlist: '«Лист ожидания»', good: '«Годноту»', trash: '«Корзину»' };
   const STATUS_REMOVE_LABELS = { watched: 'из просмотренного', waitlist: 'из листа ожидания', good: 'из годноты' };
+  const SHARE_CATEGORIES = {
+    watched: { title: 'Просмотрено', file: 'watched' },
+    waitlist: { title: 'Лист ожидания', file: 'waitlist' },
+    good: { title: 'Годнота', file: 'good' },
+  };
+  const UPDATE_MANIFEST = 'https://raw.githubusercontent.com/DmitryBylatov/movies/main/downloads/polka-version.json';
   const GOOD_CRITERIA = [
     ['story', 'Сюжет'],
     ['characters', 'Персонажи'],
@@ -114,6 +141,10 @@ const DATA = __DATA__;
   let deleted = initial.deleted;
   let quickLinks = loadQuickLinks();
   let editingLinkSlot = -1;
+  let shareCategory = 'good';
+  let shareItems = [];
+  let shareSelected = new Set();
+  let pdfAssetsPromise = null;
   let confirmResolve = null;
   let rolling = false;
   let ratingTarget = null;
@@ -396,6 +427,427 @@ const DATA = __DATA__;
       try { document.execCommand('copy'); showToast('Название скопировано'); }
       catch { showToast('Не удалось скопировать название'); }
       area.remove();
+    }
+  }
+  function shareScore(item) {
+    if (!item || !item.entry) return 0;
+    if (item.entry.status === 'watched') return Number(item.entry.rating) || 0;
+    if (item.entry.status === 'good') return goodAvgValue(item.entry);
+    return Number(item.film.rating) || 0;
+  }
+  function formatShareScore(value) {
+    return Number(value).toFixed(1).replace('.', ',');
+  }
+  function shareScoreCaption(item) {
+    if (item.entry.status === 'watched') return 'Моя оценка ' + item.entry.rating + '/10';
+    if (item.entry.status === 'good') return 'Средняя ' + formatShareScore(goodAvgValue(item.entry));
+    return item.film.rating != null ? 'Кинопоиск ' + fmtRating(item.film.rating) : 'Без оценки';
+  }
+  function getShareItems(category) {
+    const out = [];
+    for (const [id, entry] of Object.entries(entries)) {
+      if (entry.status !== category) continue;
+      const film = DATA.find((item) => String(item.id) === id);
+      if (film) out.push({ id, entry, film });
+    }
+    out.sort((a, b) => shareScore(b) - shareScore(a) || a.film.title.localeCompare(b.film.title, 'ru'));
+    return out;
+  }
+  function renderShareCategories() {
+    const counts = {
+      watched: countStatus('watched'),
+      waitlist: countStatus('waitlist'),
+      good: countStatus('good'),
+    };
+    shareCountWatched.textContent = String(counts.watched);
+    shareCountWaitlist.textContent = String(counts.waitlist);
+    shareCountGood.textContent = String(counts.good);
+    shareCategories.querySelectorAll('[data-share-category]').forEach((button) => {
+      const category = button.dataset.shareCategory;
+      button.disabled = counts[category] === 0;
+      button.classList.toggle('is-active', category === shareCategory);
+      button.setAttribute('aria-pressed', String(category === shareCategory));
+    });
+  }
+  function renderShareList() {
+    const selectedCount = shareSelected.size;
+    shareSelectionLabel.textContent = 'Выбрано ' + selectedCount + ' из ' + shareItems.length;
+    const allSelected = shareItems.length > 0 && selectedCount === shareItems.length;
+    shareToggleAll.textContent = allSelected ? 'Снять все' : 'Выбрать все';
+    shareToggleAll.disabled = shareItems.length === 0;
+    shareGenerate.disabled = selectedCount === 0;
+    if (!shareItems.length) {
+      shareList.innerHTML = '<div class="share-list-empty">В этом разделе пока пусто.</div>';
+      return;
+    }
+    shareList.innerHTML = shareItems.map((item) => {
+      const poster = item.film.posterFile
+        ? '<img class="share-item-poster" src="' + esc(item.film.posterFile) + '" alt="" loading="lazy">'
+        : '<span class="share-item-poster is-empty">нет<br>постера</span>';
+      const checked = shareSelected.has(item.id) ? ' checked' : '';
+      const meta = [item.film.year, item.film.country[0], shareScoreCaption(item)].filter(Boolean).join(' · ');
+      return '<label class="share-item">' +
+        '<input type="checkbox" data-share-id="' + esc(item.id) + '"' + checked + '>' +
+        poster +
+        '<span class="share-item-main"><span class="share-item-title">' + esc(item.film.title) + '</span><span class="share-item-meta">' + esc(meta) + '</span></span>' +
+        '<span class="share-item-score">' + (shareScore(item) ? formatShareScore(shareScore(item)) : '—') + '</span>' +
+      '</label>';
+    }).join('');
+  }
+  function selectShareCategory(category) {
+    if (!SHARE_CATEGORIES[category]) return;
+    shareCategory = category;
+    shareItems = getShareItems(category);
+    shareSelected = new Set(shareItems.map((item) => item.id));
+    shareStatus.textContent = '';
+    renderShareCategories();
+    renderShareList();
+  }
+  function openShareModal() {
+    if (countStatus('watched') === 0 && countStatus('waitlist') === 0 && countStatus('good') === 0) {
+      showToast('Пока нечем поделиться — добавь что-нибудь в личные списки.');
+      return;
+    }
+    shareCategory = countStatus('good') ? 'good' : (countStatus('watched') ? 'watched' : 'waitlist');
+    shareItems = getShareItems(shareCategory);
+    shareSelected = new Set(shareItems.map((item) => item.id));
+    shareStatus.textContent = '';
+    renderShareCategories();
+    renderShareList();
+    openDialog(shareModal);
+  }
+  function closeShareModal() {
+    closeDialog(shareModal);
+    shareStatus.textContent = '';
+  }
+  async function generateSharePdf() {
+    if (!window.PolkaPDF) {
+      shareStatus.textContent = 'PDF-модуль не загрузился. Перезапусти приложение.';
+      return;
+    }
+    const selected = shareItems.filter((item) => shareSelected.has(item.id));
+    if (!selected.length) {
+      shareStatus.textContent = 'Выбери хотя бы одно произведение.';
+      return;
+    }
+    shareGenerate.disabled = true;
+    shareStatus.textContent = 'Собираю PDF…';
+    try {
+      const bytes = await buildSharePdf(shareCategory, selected);
+      const stamp = new Date().toISOString().slice(0, 10);
+      await sharePdfFile(bytes, 'polka-' + SHARE_CATEGORIES[shareCategory].file + '-' + stamp + '.pdf');
+      shareStatus.textContent = 'PDF готов.';
+      setTimeout(closeShareModal, 500);
+    } catch (error) {
+      console.error('PDF export failed', error);
+      shareStatus.textContent = 'Не удалось собрать PDF. Попробуй ещё раз.';
+    } finally {
+      shareGenerate.disabled = false;
+    }
+  }
+  function bytesToBase64(bytes) {
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+  async function sharePdfFile(bytes, filename) {
+    const base64 = bytesToBase64(bytes);
+    const filesystem = window.Capacitor?.Plugins?.Filesystem;
+    const share = window.Capacitor?.Plugins?.Share;
+    if (filesystem && share) {
+      const result = await filesystem.writeFile({
+        path: filename,
+        data: base64,
+        directory: 'CACHE',
+        recursive: true,
+      });
+      await share.share({
+        title: 'Полка',
+        text: 'PDF-подборка из приложения «Полка»',
+        url: result.uri,
+        dialogTitle: 'Поделиться PDF',
+      });
+      return;
+    }
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+  async function fetchBytes(url) {
+    const response = await fetch(url, { cache: 'no-store' });
+    if (!response.ok) throw new Error('Не удалось загрузить ' + url);
+    return new Uint8Array(await response.arrayBuffer());
+  }
+  function loadImage(url) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.decoding = 'async';
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      image.src = url;
+    });
+  }
+  function dataUrlBytes(dataUrl) {
+    const base64 = String(dataUrl).split(',')[1] || '';
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+  async function imageToJpeg(url, maxWidth) {
+    const image = await loadImage(url);
+    const width = Math.min(maxWidth || 280, image.naturalWidth || maxWidth || 280);
+    const height = Math.max(1, Math.round(width * (image.naturalHeight || 1) / (image.naturalWidth || 1)));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#0b0c0f';
+    context.fillRect(0, 0, width, height);
+    context.drawImage(image, 0, 0, width, height);
+    return dataUrlBytes(canvas.toDataURL('image/jpeg', 0.82));
+  }
+  async function makePdfBackground() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1240;
+    canvas.height = 1754;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#0a0b0d';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    const posters = DATA.filter((film) => film.posterFile);
+    const picks = [];
+    for (let i = 0; i < Math.min(22, posters.length); i++) {
+      picks.push(posters[(i * 7 + 3) % posters.length]);
+    }
+    const loaded = [];
+    for (let i = 0; i < picks.length; i++) {
+      try {
+        const image = await loadImage(picks[i].posterFile);
+        loaded.push(image);
+      } catch {}
+    }
+    context.save();
+    context.filter = 'blur(12px)';
+    context.globalAlpha = 0.2;
+    loaded.forEach((image, index) => {
+      const width = 150 + (index % 3) * 22;
+      const height = width * 1.5;
+      const x = ((index * 257 + 80) % 1180) - 70;
+      const y = ((index * 193 + 40) % 1640) - 80;
+      context.drawImage(image, x, y, width, height);
+    });
+    context.restore();
+    const overlay = context.createLinearGradient(0, 0, 0, canvas.height);
+    overlay.addColorStop(0, 'rgba(10,11,13,.66)');
+    overlay.addColorStop(0.48, 'rgba(10,11,13,.82)');
+    overlay.addColorStop(1, 'rgba(10,11,13,.93)');
+    context.fillStyle = overlay;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return dataUrlBytes(canvas.toDataURL('image/jpeg', 0.74));
+  }
+  function pdfLines(text, font, size, maxWidth) {
+    const paragraphs = String(text == null ? '' : text).split(/\r?\n/);
+    const lines = [];
+    for (const paragraph of paragraphs) {
+      const words = paragraph.trim().split(/\s+/).filter(Boolean);
+      if (!words.length) { lines.push(''); continue; }
+      let line = '';
+      for (const word of words) {
+        const candidate = line ? line + ' ' + word : word;
+        if (font.widthOfTextAtSize(candidate, size) <= maxWidth || !line) {
+          line = candidate;
+        } else {
+          lines.push(line);
+          line = word;
+        }
+      }
+      if (line) lines.push(line);
+    }
+    return lines;
+  }
+  function drawPdfText(page, text, x, y, options) {
+    const lines = pdfLines(text, options.font, options.size, options.maxWidth);
+    const lineHeight = options.lineHeight || options.size * 1.32;
+    let cursor = y;
+    for (const line of lines) {
+      page.drawText(line, { x, y: cursor, size: options.size, font: options.font, color: options.color });
+      cursor -= lineHeight;
+    }
+    return cursor;
+  }
+  async function loadPdfAssets() {
+    if (pdfAssetsPromise) return pdfAssetsPromise;
+    pdfAssetsPromise = (async () => {
+      const [regular, semibold, display, qr, background] = await Promise.all([
+        fetchBytes('fonts/pdf-inter-regular.woff'),
+        fetchBytes('fonts/pdf-inter-semibold.woff'),
+        fetchBytes('fonts/pdf-cormorant-semibold.woff'),
+        fetchBytes('assets/qr-code.png'),
+        makePdfBackground(),
+      ]);
+      return { regular, semibold, display, qr, background };
+    })();
+    return pdfAssetsPromise;
+  }
+  async function buildSharePdf(category, items) {
+    const { PDFDocument, rgb } = window.PolkaPDF;
+    const assets = await loadPdfAssets();
+    const documentPdf = await PDFDocument.create();
+    documentPdf.registerFontkit(window.PolkaPDF.fontkit);
+    documentPdf.setTitle('Полка — ' + SHARE_CATEGORIES[category].title);
+    documentPdf.setAuthor('Полка');
+    documentPdf.setCreator('Полка');
+    documentPdf.setSubject('PDF-подборка из личной фильмотеки');
+    const regular = await documentPdf.embedFont(assets.regular, { subset: true });
+    const semibold = await documentPdf.embedFont(assets.semibold, { subset: true });
+    const display = await documentPdf.embedFont(assets.display, { subset: true });
+    const background = await documentPdf.embedJpg(assets.background);
+    let qr = null;
+    try { qr = await documentPdf.embedPng(assets.qr); } catch {}
+    const pageWidth = 595.28;
+    const pageHeight = 841.89;
+    const cream = rgb(0.949, 0.925, 0.882);
+    const amber = rgb(0.847, 0.643, 0.36);
+    const muted = rgb(0.604, 0.584, 0.549);
+    const dark = rgb(0.039, 0.043, 0.051);
+    const date = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    const title = SHARE_CATEGORIES[category].title;
+    const addBackground = (page) => page.drawImage(background, { x: 0, y: 0, width: pageWidth, height: pageHeight });
+    const cover = documentPdf.addPage([pageWidth, pageHeight]);
+    addBackground(cover);
+    cover.drawRectangle({ x: 0, y: 0, width: pageWidth, height: pageHeight, color: dark, opacity: 0.2 });
+    cover.drawText('ПОЛКА', { x: 48, y: 742, size: 43, font: display, color: cream });
+    cover.drawText('ИЗ МОЕГО ПРИЛОЖЕНИЯ', { x: 50, y: 720, size: 7.5, font: semibold, color: amber });
+    cover.drawLine({ start: { x: 48, y: 695 }, end: { x: 547, y: 695 }, thickness: 0.7, color: amber, opacity: 0.7 });
+    cover.drawText(title, { x: 48, y: 610, size: 35, font: display, color: cream });
+    cover.drawText(items.length + ' ' + plural(items.length, ['произведение', 'произведения', 'произведений']), { x: 50, y: 575, size: 13, font: regular, color: muted });
+    cover.drawText('Собрано ' + date, { x: 50, y: 540, size: 10, font: regular, color: muted });
+    cover.drawText('Версия ' + APP_VERSION, { x: 50, y: 524, size: 9, font: regular, color: muted });
+    cover.drawText('Сортировка по оценке', { x: 50, y: 508, size: 9, font: regular, color: muted });
+    if (qr) {
+      cover.drawRectangle({ x: 420, y: 54, width: 127, height: 127, color: cream });
+      cover.drawImage(qr, { x: 428, y: 62, width: 111, height: 111 });
+      cover.drawText('Сайт Полки', { x: 420, y: 38, size: 8, font: semibold, color: muted });
+    }
+    let contentPage = null;
+    let cursorY = 0;
+    const newContentPage = () => {
+      contentPage = documentPdf.addPage([pageWidth, pageHeight]);
+      addBackground(contentPage);
+      contentPage.drawText('ПОЛКА · ' + title.toUpperCase(), { x: 44, y: 806, size: 7.5, font: semibold, color: amber });
+      contentPage.drawText(date, { x: 44, y: 794, size: 7, font: regular, color: muted });
+      cursorY = 765;
+    };
+    newContentPage();
+    for (let index = 0; index < items.length; index++) {
+      const item = items[index];
+      const film = item.film;
+      let posterBytes = null;
+      if (film.posterFile) {
+        try { posterBytes = await imageToJpeg(film.posterFile, 260); } catch {}
+      }
+      const meta = [film.year, film.country.slice(0, 2).join(', '), film.genres.slice(0, 3).join(', ')].filter(Boolean).join(' · ');
+      const scoreText = shareScoreCaption(item);
+      const score = shareScore(item);
+      const criteria = item.entry.status === 'good'
+        ? GOOD_CRITERIA.map(([key, label]) => label + ' ' + (item.entry.scores[key] || 0)).join(' · ')
+        : '';
+      const note = item.entry.note || '';
+      const titleLines = pdfLines(film.title, semibold, 17, 338);
+      const metaLines = pdfLines(meta, regular, 9, 338);
+      const criteriaLines = criteria ? pdfLines(criteria, regular, 8.5, 338) : [];
+      const noteLines = note ? pdfLines(note, regular, 9.5, 338) : [];
+      const textHeight = titleLines.length * 20 + metaLines.length * 12 + 22 + criteriaLines.length * 11 + (note ? 17 + noteLines.length * 13 : 0);
+      const blockHeight = Math.max(146, textHeight + 8);
+      if (cursorY - blockHeight < 42) newContentPage();
+      const top = cursorY;
+      if (posterBytes) {
+        try {
+          const poster = await documentPdf.embedJpg(posterBytes);
+          contentPage.drawImage(poster, { x: 44, y: top - 136, width: 91, height: 136 });
+        } catch {}
+      } else {
+        contentPage.drawRectangle({ x: 44, y: top - 136, width: 91, height: 136, color: dark, borderColor: amber, borderWidth: 0.4 });
+        drawPdfText(contentPage, film.title, 50, top - 68, { size: 9, font: regular, color: muted, maxWidth: 78, lineHeight: 11 });
+      }
+      let rightY = top - 3;
+      rightY = drawPdfText(contentPage, film.title, 151, rightY, { size: 17, font: semibold, color: cream, maxWidth: 338, lineHeight: 20 }) - 2;
+      rightY = drawPdfText(contentPage, meta, 151, rightY, { size: 9, font: regular, color: muted, maxWidth: 338, lineHeight: 12 });
+      rightY -= 2;
+      contentPage.drawText(score ? formatShareScore(score) + ' / 10' : '—', { x: 151, y: rightY - 4, size: 20, font: display, color: amber });
+      rightY -= 24;
+      contentPage.drawText(scoreText, { x: 153, y: rightY, size: 8, font: regular, color: muted });
+      rightY -= 14;
+      if (criteria) {
+        rightY = drawPdfText(contentPage, criteria, 153, rightY, { size: 8.5, font: regular, color: muted, maxWidth: 338, lineHeight: 11 });
+        rightY -= 2;
+      }
+      if (note) {
+        contentPage.drawText('ЗАМЕТКА', { x: 153, y: rightY - 2, size: 6.5, font: semibold, color: amber });
+        rightY -= 14;
+        rightY = drawPdfText(contentPage, note, 153, rightY, { size: 9.5, font: regular, color: cream, maxWidth: 338, lineHeight: 13 });
+      }
+      contentPage.drawLine({ start: { x: 44, y: top + 8 }, end: { x: 551, y: top + 8 }, thickness: 0.4, color: amber, opacity: 0.35 });
+      cursorY = top - blockHeight - 18;
+    }
+    const pages = documentPdf.getPages();
+    for (let i = 0; i < pages.length; i++) {
+      if (i === 0) continue;
+      pages[i].drawText(String(i), { x: pageWidth - 44, y: 30, size: 8, font: regular, color: muted });
+      pages[i].drawText('СДЕЛАНО В ПОЛКЕ', { x: 44, y: 30, size: 6.5, font: semibold, color: muted });
+    }
+    return documentPdf.save();
+  }
+  function versionParts(version) {
+    return String(version || '').replace(/^v/i, '').split('.').map((part) => Number(part.replace(/\D/g, '')) || 0);
+  }
+  function compareVersions(a, b) {
+    const left = versionParts(a);
+    const right = versionParts(b);
+    const length = Math.max(left.length, right.length);
+    for (let i = 0; i < length; i++) {
+      if ((left[i] || 0) > (right[i] || 0)) return 1;
+      if ((left[i] || 0) < (right[i] || 0)) return -1;
+    }
+    return 0;
+  }
+  async function checkForUpdates() {
+    updateCheck.disabled = true;
+    try {
+      const response = await fetch(UPDATE_MANIFEST + '?t=' + Date.now(), { cache: 'no-store' });
+      if (!response.ok) throw new Error('manifest ' + response.status);
+      const data = await response.json();
+      const latest = String(data.version || '');
+      updateNotes.innerHTML = '';
+      if (compareVersions(latest, APP_VERSION) > 0) {
+        updateTitle.textContent = 'Доступна версия ' + latest;
+        updateText.textContent = 'Сейчас установлена версия ' + APP_VERSION + '. Новая версия уже готова.';
+        const notes = Array.isArray(data.notes) ? data.notes : [];
+        updateNotes.innerHTML = notes.map((note) => '<li>' + esc(note) + '</li>').join('');
+        updateNotes.hidden = notes.length === 0;
+        updateDownload.hidden = !data.url;
+        updateDownload.href = data.url || '#';
+      } else {
+        updateTitle.textContent = 'Установлена последняя версия';
+        updateText.textContent = 'Полка ' + APP_VERSION + ' — актуальная версия.';
+        updateNotes.hidden = true;
+        updateDownload.hidden = true;
+      }
+      openDialog(updateModal);
+    } catch (error) {
+      console.warn('Update check failed', error);
+      showToast('Не удалось проверить обновление. Проверь подключение.');
+    } finally {
+      updateCheck.disabled = false;
     }
   }
   function normalizeEntry(id, raw) {
@@ -1021,6 +1473,29 @@ const DATA = __DATA__;
     if (event.key === 'Enter') { event.preventDefault(); linkUrl.focus(); }
   });
 
+  appVersionEl.textContent = 'v' + APP_VERSION;
+  sharePdfBtn.addEventListener('click', openShareModal);
+  shareCategories.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-share-category]');
+    if (button && !button.disabled) selectShareCategory(button.dataset.shareCategory);
+  });
+  shareList.addEventListener('change', (event) => {
+    const input = event.target.closest('input[data-share-id]');
+    if (!input) return;
+    if (input.checked) shareSelected.add(input.dataset.shareId);
+    else shareSelected.delete(input.dataset.shareId);
+    renderShareList();
+  });
+  shareToggleAll.addEventListener('click', () => {
+    if (shareSelected.size === shareItems.length) shareSelected.clear();
+    else shareSelected = new Set(shareItems.map((item) => item.id));
+    renderShareList();
+  });
+  shareGenerate.addEventListener('click', generateSharePdf);
+  shareCancel.addEventListener('click', closeShareModal);
+  updateCheck.addEventListener('click', checkForUpdates);
+  updateClose.addEventListener('click', () => closeDialog(updateModal));
+
   let searchTimer = 0;
   searchInput.addEventListener('input', () => {
     clearTimeout(searchTimer);
@@ -1242,10 +1717,12 @@ const DATA = __DATA__;
 
   closeBtn.addEventListener('click', () => closeDialog(modal));
   modal.querySelector('[data-close]').addEventListener('click', () => { detailId = null; closeDialog(modal); });
-  [linkModal, watchModal, waitModal, goodModal, confirmModal].forEach((el) => {
+  [linkModal, shareModal, updateModal, watchModal, waitModal, goodModal, confirmModal].forEach((el) => {
     el.querySelectorAll('[data-close]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (el === linkModal) closeLinkModal();
+        else if (el === shareModal) closeShareModal();
+        else if (el === updateModal) closeDialog(updateModal);
         else if (el === watchModal) { ratingTarget = null; closeDialog(watchModal); }
         else if (el === waitModal) { detailId = null; closeDialog(waitModal); }
         else if (el === goodModal) { goodTarget = null; closeDialog(goodModal); }
@@ -1264,6 +1741,8 @@ const DATA = __DATA__;
   const closeTopDialog = () => {
     if (!confirmModal.hidden) { resolveConfirm(false); return true; }
     if (!linkModal.hidden) { closeLinkModal(); return true; }
+    if (!shareModal.hidden) { closeShareModal(); return true; }
+    if (!updateModal.hidden) { closeDialog(updateModal); return true; }
     if (!watchModal.hidden) { ratingTarget = null; closeDialog(watchModal); return true; }
     if (!waitModal.hidden) { detailId = null; closeDialog(waitModal); return true; }
     if (!goodModal.hidden) { goodTarget = null; closeDialog(goodModal); return true; }
@@ -1290,6 +1769,8 @@ const DATA = __DATA__;
     if (e.key !== 'Escape') return;
     if (!confirmModal.hidden) { resolveConfirm(false); return; }
     if (!linkModal.hidden) { closeLinkModal(); return; }
+    if (!shareModal.hidden) { closeShareModal(); return; }
+    if (!updateModal.hidden) { closeDialog(updateModal); return; }
     if (!watchModal.hidden) { ratingTarget = null; closeDialog(watchModal); return; }
     if (!waitModal.hidden) { detailId = null; closeDialog(waitModal); return; }
     if (!goodModal.hidden) { goodTarget = null; closeDialog(goodModal); return; }
