@@ -3,6 +3,8 @@ const APP_VERSION = '__APP_VERSION__';
 
 (function () {
   const grid = document.getElementById('grid');
+  const pagerTop = document.getElementById('pagerTop');
+  const pagerBottom = document.getElementById('pagerBottom');
   const empty = document.getElementById('empty');
   const countLabel = document.getElementById('countLabel');
   const watchedCountEl = document.getElementById('watchedCount');
@@ -65,6 +67,8 @@ const APP_VERSION = '__APP_VERSION__';
   const updateNotes = document.getElementById('updateNotes');
   const updateDownload = document.getElementById('updateDownload');
   const updateClose = document.getElementById('updateClose');
+  const mWatchedView = document.getElementById('mWatchedView');
+  const mWatchedViewText = document.getElementById('mWatchedViewText');
   const mWaitView = document.getElementById('mWaitView');
   const mWaitViewText = document.getElementById('mWaitViewText');
   const mGoodView = document.getElementById('mGoodView');
@@ -88,6 +92,7 @@ const APP_VERSION = '__APP_VERSION__';
   const wKp = document.getElementById('wKp');
   const wScale = document.getElementById('wScale');
   const wHint = document.getElementById('wHint');
+  const wNote = document.getElementById('wNote');
   const wSave = document.getElementById('wSave');
   const wRemove = document.getElementById('wRemove');
   const wCancel = document.getElementById('wCancel');
@@ -111,8 +116,10 @@ const APP_VERSION = '__APP_VERSION__';
   const goodCancel = document.getElementById('goodCancel');
   const rain = document.getElementById('rain');
   const toast = document.getElementById('toast');
-  const state = { filter: 'all', q: '', sort: 'year' };
+  const PAGE_SIZE = 20;
+  const state = { filter: 'all', q: '', sort: 'year', page: 1 };
   let current = DATA.slice();
+  let lastQueryKey = '';
   let lastPick = null;
   let lastFocus = null;
   let detailId = null;
@@ -555,6 +562,11 @@ const APP_VERSION = '__APP_VERSION__';
       shareStatus.textContent = 'PDF готов.';
       setTimeout(closeShareModal, 500);
     } catch (error) {
+      const message = String(error && error.message ? error.message : error);
+      if (/cancel/i.test(message)) {
+        shareStatus.textContent = 'PDF готов.';
+        return;
+      }
       console.error('PDF export failed', error);
       shareStatus.textContent = 'Не удалось собрать PDF. Попробуй ещё раз.';
     } finally {
@@ -707,7 +719,7 @@ const APP_VERSION = '__APP_VERSION__';
         Subtype: 'Link',
         Rect: [x, y, x + width, y + height],
         Border: [0, 0, 0],
-        A: { Type: 'Action', S: 'URI', URI: url },
+        A: { Type: 'Action', S: 'URI', URI: window.PolkaPDF.PDFString.of(url) },
       });
       page.node.addAnnot(pdf.context.register(annotation));
     } catch (error) {
@@ -771,15 +783,17 @@ const APP_VERSION = '__APP_VERSION__';
     const dark = rgb(0.039, 0.043, 0.051);
     const siteUrl = 'https://dmitrybylatov.github.io/movies/';
     const siteLabel = 'dmitrybylatov.github.io/movies';
+    const siteWidth = regular.widthOfTextAtSize(siteLabel, 7);
     const date = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
     const addBackground = (page) => page.drawImage(background, { x: 0, y: 0, width: pageWidth, height: pageHeight });
 
     const cover = documentPdf.addPage([pageWidth, pageHeight]);
     addBackground(cover);
     cover.drawRectangle({ x: 0, y: 0, width: pageWidth, height: pageHeight, color: dark, opacity: 0.2 });
-    if (icon) cover.drawImage(icon, { x: 24, y: 746, width: 54, height: 54 });
-    cover.drawText('ПОЛКА', { x: icon ? 90 : 24, y: 766, size: 29, font: display, color: cream });
-    cover.drawLine({ start: { x: 24, y: 724 }, end: { x: 366, y: 724 }, thickness: 0.7, color: amber, opacity: 0.7 });
+    if (icon) cover.drawImage(icon, { x: 165, y: 752, width: 60, height: 60 });
+    const brandWidth = display.widthOfTextAtSize('ПОЛКА', 30);
+    cover.drawText('ПОЛКА', { x: (pageWidth - brandWidth) / 2, y: 726, size: 30, font: display, color: cream });
+    cover.drawLine({ start: { x: 24, y: 704 }, end: { x: 366, y: 704 }, thickness: 0.7, color: amber, opacity: 0.7 });
     cover.drawText(title, { x: 24, y: 650, size: 29, font: display, color: cream });
     cover.drawText(items.length + ' ' + plural(items.length, ['произведение', 'произведения', 'произведений']), { x: 26, y: 615, size: 12, font: regular, color: muted });
     cover.drawText('Собрано ' + date, { x: 26, y: 578, size: 9.5, font: regular, color: muted });
@@ -789,9 +803,20 @@ const APP_VERSION = '__APP_VERSION__';
       cover.drawRectangle({ x: 262, y: 52, width: 104, height: 104, color: cream });
       cover.drawImage(qr, { x: 269, y: 59, width: 90, height: 90 });
     }
-    cover.drawText(siteLabel, { x: 26, y: 38, size: 7, font: regular, color: muted });
-    const siteWidth = regular.widthOfTextAtSize(siteLabel, 7);
-    addPdfLink(documentPdf, cover, 24, 35, siteWidth + 4, 12, siteUrl);
+
+    const downloadUrl = 'https://dmitrybylatov.github.io/movies/apps/polka/';
+    const buttonX = 24;
+    const buttonY = 52;
+    const buttonWidth = 208;
+    const buttonHeight = 104;
+    cover.drawRectangle({ x: buttonX, y: buttonY, width: buttonWidth, height: buttonHeight, color: amber });
+    const buttonLabel = 'Скачать Полку';
+    const buttonLabelWidth = semibold.widthOfTextAtSize(buttonLabel, 17);
+    cover.drawText(buttonLabel, { x: buttonX + (buttonWidth - buttonLabelWidth) / 2, y: buttonY + 60, size: 17, font: semibold, color: dark });
+    const buttonSub = 'APK для Android';
+    const buttonSubWidth = regular.widthOfTextAtSize(buttonSub, 8);
+    cover.drawText(buttonSub, { x: buttonX + (buttonWidth - buttonSubWidth) / 2, y: buttonY + 38, size: 8, font: regular, color: dark, opacity: 0.72 });
+    addPdfLink(documentPdf, cover, buttonX, buttonY, buttonWidth, buttonHeight, downloadUrl);
 
     const tocPage = documentPdf.addPage([pageWidth, pageHeight]);
     addBackground(tocPage);
@@ -947,6 +972,7 @@ const APP_VERSION = '__APP_VERSION__';
       const rating = Number(raw.rating);
       if (!Number.isFinite(rating) || rating < 1 || rating > 10) return null;
       entry.rating = rating;
+      entry.note = String(raw.note || '');
     }
     if (status === 'waitlist') entry.note = String(raw.note || '');
     if (status === 'good') {
@@ -1097,6 +1123,37 @@ const APP_VERSION = '__APP_VERSION__';
     '</article>';
   }
 
+  function pagerMarkup(pageCount) {
+    let html = '<button class="pager-step" type="button" data-page="prev" aria-label="Предыдущая страница"' + (state.page === 1 ? ' disabled' : '') + '>‹</button>';
+    for (let page = 1; page <= pageCount; page++) {
+      const active = page === state.page;
+      html += '<button type="button" data-page="' + page + '"' +
+        (active ? ' class="is-active" aria-current="page"' : '') +
+        ' aria-label="Страница ' + page + '">' + page + '</button>';
+    }
+    html += '<button class="pager-step" type="button" data-page="next" aria-label="Следующая страница"' + (state.page === pageCount ? ' disabled' : '') + '>›</button>';
+    return html;
+  }
+
+  function renderPagers(pageCount) {
+    const markup = pageCount > 1 ? pagerMarkup(pageCount) : '';
+    [pagerTop, pagerBottom].forEach((el) => {
+      if (!el) return;
+      el.hidden = pageCount <= 1;
+      el.innerHTML = markup;
+    });
+  }
+
+  function goToPage(page) {
+    const pageCount = Math.max(1, Math.ceil(current.length / PAGE_SIZE));
+    const next = Math.min(Math.max(1, page), pageCount);
+    if (next === state.page) return;
+    state.page = next;
+    apply();
+    const section = document.getElementById('collection');
+    if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   function updateSortLabels() {
     const ratingOpt = sortSelect.querySelector('option[value="rating"]');
     const addedOpt = sortSelect.querySelector('option[value="added"]');
@@ -1165,9 +1222,19 @@ const APP_VERSION = '__APP_VERSION__';
       current.sort((a, b) => (entries[b.id]?.updatedAt || '').localeCompare(entries[a.id]?.updatedAt || ''));
     }
 
-    grid.innerHTML = current.map(cardMarkup).join('');
+    const queryKey = state.filter + '\u0000' + q + '\u0000' + state.sort;
+    if (queryKey !== lastQueryKey) {
+      state.page = 1;
+      lastQueryKey = queryKey;
+    }
+    const pageCount = Math.max(1, Math.ceil(current.length / PAGE_SIZE));
+    state.page = Math.min(Math.max(1, state.page), pageCount);
+    const pageStart = (state.page - 1) * PAGE_SIZE;
+
+    grid.innerHTML = current.slice(pageStart, pageStart + PAGE_SIZE).map(cardMarkup).join('');
     empty.hidden = current.length !== 0;
     grid.hidden = current.length === 0;
+    renderPagers(current.length ? pageCount : 0);
 
     if (!current.length) {
       let text = 'Ничего не нашлось.';
@@ -1294,6 +1361,13 @@ const APP_VERSION = '__APP_VERSION__';
     mTrashBtn.textContent = status === 'trash' ? 'Вернуть в коллекцию' : 'В корзину';
     mRemoveBtn.hidden = !status || status === 'trash';
     if (!mRemoveBtn.hidden) mRemoveBtn.textContent = 'Убрать ' + STATUS_REMOVE_LABELS[status];
+    if (status === 'watched') {
+      mWatchedView.hidden = false;
+      mWatchedViewText.textContent = entries[f.id].note || 'Без комментария.';
+    } else {
+      mWatchedView.hidden = true;
+      mWatchedViewText.textContent = '';
+    }
     if (status === 'waitlist') {
       mWaitView.hidden = false;
       mWaitViewText.textContent = entries[f.id].note || 'Без заметки.';
@@ -1320,6 +1394,7 @@ const APP_VERSION = '__APP_VERSION__';
     wOrig.textContent = f.original && f.original.toLowerCase() !== f.title.toLowerCase() ? f.original : '';
     wOrig.hidden = !wOrig.textContent;
     wKp.textContent = f.rating != null ? 'Кинопоиск: ' + fmtRating(f.rating) : 'На Кинопоиске пока без оценки';
+    wNote.value = e ? (e.note || '') : '';
     wScale.innerHTML = Array.from({ length: 10 }, (_, i) => {
       const v = i + 1;
       const on = selectedRating === v;
@@ -1592,6 +1667,18 @@ const APP_VERSION = '__APP_VERSION__';
 
   sortSelect.addEventListener('change', () => { state.sort = sortSelect.value; apply(); });
 
+  [pagerTop, pagerBottom].forEach((pager) => {
+    if (!pager) return;
+    pager.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-page]');
+      if (!button || button.disabled) return;
+      const value = button.dataset.page;
+      if (value === 'prev') goToPage(state.page - 1);
+      else if (value === 'next') goToPage(state.page + 1);
+      else goToPage(Number(value));
+    });
+  });
+
   resetBtn.addEventListener('click', () => {
     state.filter = 'all'; state.q = ''; state.sort = 'year';
     searchInput.value = ''; sortSelect.value = 'year';
@@ -1692,7 +1779,12 @@ const APP_VERSION = '__APP_VERSION__';
     if (!ratingTarget || !selectedRating) return;
     const id = ratingTarget.id;
     if (!(await confirmMove(id, 'watched'))) return;
-    entries[id] = { status: 'watched', rating: selectedRating, updatedAt: new Date().toISOString() };
+    entries[id] = {
+      status: 'watched',
+      rating: selectedRating,
+      note: wNote.value.trim(),
+      updatedAt: new Date().toISOString(),
+    };
     delete deleted[id];
     saveLocal();
     closeDialog(watchModal);

@@ -9,10 +9,10 @@ fs.mkdirSync(path.dirname(outfile), { recursive: true });
 await build({
   stdin: {
     contents: `
-      import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+      import { PDFDocument, rgb, StandardFonts, PDFString } from "pdf-lib";
       import fontkitModule from "@pdf-lib/fontkit";
       const fontkit = fontkitModule.default || fontkitModule;
-      window.PolkaPDF = { PDFDocument, rgb, StandardFonts, fontkit };
+      window.PolkaPDF = { PDFDocument, rgb, StandardFonts, PDFString, fontkit };
     `,
     resolveDir: root,
     sourcefile: "pdf-entry.js",
