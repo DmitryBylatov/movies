@@ -1,0 +1,12 @@
+{
+  "version": "2.0",
+  "versionCode": 14,
+  "date": "2026-12-13",
+  "url": "https://dmitrybylatov.github.io/movies/downloads/moya-migren-2.0.apk",
+  "notes": [
+    "Кнопка проверки обновлений в шапке рядом с названием",
+    "Сравнение версии с файлом на сайте «Причал»",
+    "Диалог с changelog и ссылкой на новый APK",
+    "Версия 2.0 сохраняет календарь, HIT-6/MIDAS, PDF и резервные копии"
+  ]
+}

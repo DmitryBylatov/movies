@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script>document.documentElement.classList.add("js")</script>
   <title>Приватность — Причал</title>
-  <meta name="description" content="Как Причал, Полка и Морошка обращаются с данными: без аккаунтов, рекламы, трекеров и серверной синхронизации.">
+  <meta name="description" content="Как Причал, Полка, Моя мигрень и Морошка обращаются с данными: без аккаунтов, рекламы, трекеров и серверной синхронизации.">
   <link rel="canonical" href="https://dmitrybylatov.github.io/movies/privacy.html">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ru_RU">
   <meta property="og:site_name" content="Причал">
   <meta property="og:title" content="Приватность — Причал">
-  <meta property="og:description" content="Как Причал, Полка и Морошка обращаются с данными.">
+  <meta property="og:description" content="Как Причал, Полка, Моя мигрень и Морошка обращаются с данными.">
   <meta property="og:url" content="https://dmitrybylatov.github.io/movies/privacy.html">
   <meta property="og:image" content="https://dmitrybylatov.github.io/movies/assets/img/og.png">
   <meta property="og:image:width" content="1200">
@@ -58,12 +58,13 @@
     <div class="wrap">
       <div class="kicker">Приватность</div>
       <h1>Данные остаются у вас</h1>
-      <p class="lede">Причал — статический сайт. На нём нет аккаунтов, форм и аналитики. Приложения Полка и Морошка тоже работают локально и не отправляют данные на сервер.</p>
+      <p class="lede">Причал — статический сайт. На нём нет аккаунтов, форм и аналитики. Приложения работают локально; сеть используется только для проверки обновлений по кнопке.</p>
 
       <div class="privacy-grid">
         <nav class="privacy-toc" aria-label="Содержание">
           <a href="#site">Сайт</a>
           <a href="#polka">Полка</a>
+          <a href="#moya-migren">Моя мигрень</a>
           <a href="#moroshka">Морошка</a>
           <a href="#apk">APK и установка</a>
           <a href="#hosting">Хостинг</a>
@@ -87,6 +88,18 @@
             </ul>
           </section>
 
+          <section id="moya-migren">
+            <h2>Моя мигрень</h2>
+            <p>Медицинские записи, эпизоды, препараты, шкалы и настройки хранятся в локальной базе Room на устройстве. Приложение не содержит рекламы и аналитики.</p>
+            <ul>
+              <li>Нет аккаунта, облака и синхронизации.</li>
+              <li>Резервные копии — JSON-файлы, которые вы создаёте сами.</li>
+              <li>PDF содержит медицинские данные и отправляется только вручную.</li>
+              <li>Для проверки обновлений приложение запрашивает только файл версии; имя, диагнозы и данные о здоровье не отправляются.</li>
+            </ul>
+            <div class="note-box">Приложение является личным дневником и не заменяет консультацию врача. PDF-отчёт не является медицинским заключением.</div>
+          </section>
+
           <section id="moroshka">
             <h2>Морошка</h2>
             <p>Прогресс, звёзды, опыт, имена героев и покупки хранятся в localStorage по ключу <span class="mono">moroshka_state_v3</span>. Данные не покидают устройство.</p>
@@ -99,8 +112,8 @@
 
           <section id="apk">
             <h2>APK и установка</h2>
-            <p>На сайте лежат debug-сборки APK. Они предназначены для ручной установки и тестирования. Android предупредит о запуске установщика из неизвестного источника — это ожидаемое поведение.</p>
-            <p>Сайт только отдаёт файл. Он не устанавливает приложения и не получает доступ к устройству.</p>
+            <p>Полка и Морошка распространяются как debug-сборки, «Моя мигрень» — как release-сборка с постоянной подписью. Все файлы предназначены для ручной установки. Android предупредит о запуске установщика из неизвестного источника — это ожидаемое поведение.</p>
+            <p>Сайт только отдаёт файлы. Он не устанавливает приложения и не получает доступ к устройству.</p>
           </section>
 
           <section id="hosting">
@@ -112,7 +125,7 @@
           <section id="contact">
             <h2>Связь</h2>
             <p>По вопросам приложений и сайта: <a href="https://t.me/dmitru_fairy" target="_blank" rel="noopener" style="color:#e07a4a">Telegram @dmitru_fairy</a>.</p>
-            <p>Страница обновлена 4 декабря 2026.</p>
+            <p>Страница обновлена 13 декабря 2026.</p>
           </section>
         </div>
       </div>
@@ -137,6 +150,7 @@
           <div class="footer-col">
             <h3>Приложения</h3>
             <a href="apps/polka/index.html">Полка</a>
+            <a href="apps/moya-migren/index.html">Моя мигрень</a>
             <a href="apps/moroshka/index.html">Морошка</a>
           </div>
           <div class="footer-col">
@@ -154,7 +168,7 @@
 
       <div class="footer-bottom">
         <span>© 2026 Дмитрий Булатов</span>
-        <span>APK для Android · debug-сборки</span>
+        <span>APK для Android · ручная установка</span>
         <a href="privacy.html">Как хранятся данные</a>
       </div>
     </div>
