@@ -64,6 +64,19 @@ python -m http.server 8080
 
 Приложение сравнивает `versionCode`, показывает changelog и ссылку на APK.
 
+## Аналитика
+
+Сайт использует GoatCounter:
+
+- скрипт: `https://dmitryprichal.goatcounter.com/count`;
+- dashboard: `https://dmitryprichal.goatcounter.com`;
+- без cookie и без персональных идентификаторов;
+- события скачивания: `download-polka-1.4`, `download-moroshka-2.1`,
+  `download-moya-migren-2.0`;
+- событие Telegram: `telegram`.
+
+Счётчики по кликам, а не по завершённым скачиваниям APK.
+
 ## Публикация
 
 GitHub Pages: ветка `main`, папка `/ (root)`. Файл `.nojekyll` уже добавлен,

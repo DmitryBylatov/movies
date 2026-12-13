@@ -42,7 +42,7 @@
         <a href="index.html#apps">Приложения</a>
         <a href="index.html#about">О причале</a>
         <a href="privacy.html" aria-current="page">Приватность</a>
-        <a class="nav-cta" href="https://t.me/dmitru_fairy" target="_blank" rel="noopener">
+        <a class="nav-cta" href="https://t.me/dmitru_fairy" data-goatcounter-click="telegram" data-goatcounter-title="Telegram @dmitru_fairy" target="_blank" rel="noopener">
           Telegram
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none">
             <path d="M4 12 12 4M6 4h6v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -62,11 +62,12 @@
     <div class="wrap">
       <div class="kicker">Приватность</div>
       <h1>Данные остаются у вас</h1>
-      <p class="lede">Причал — статический сайт. На нём нет аккаунтов, форм и аналитики. Приложения работают локально; сеть используется только для проверки обновлений по кнопке.</p>
+      <p class="lede">Причал — статический сайт. На нём нет аккаунтов и форм. Для обезличенной статистики используется GoatCounter без cookie. Приложения работают локально; сеть нужна только для проверки обновлений по кнопке.</p>
 
       <div class="privacy-grid">
         <nav class="privacy-toc" aria-label="Содержание">
           <a href="#site">Сайт</a>
+          <a href="#stats">Статистика</a>
           <a href="#polka">Полка</a>
           <a href="#moya-migren">Моя мигрень</a>
           <a href="#moroshka">Морошка</a>
@@ -78,8 +79,20 @@
         <div class="privacy-body">
           <section id="site">
             <h2>Сайт</h2>
-            <p>На Причале нет аналитики, рекламных пикселей, cookie-баннеров и форм сбора данных. Сайт не запрашивает имя, почту или номер телефона.</p>
-            <p>Счётчики посещений пока не подключены. Если они появятся, эта страница будет обновлена до их запуска.</p>
+            <p>На Причале нет аккаунтов, рекламных пикселей и форм сбора данных. Сайт не запрашивает имя, почту или номер телефона.</p>
+            <p>Для статистики посещений подключён GoatCounter — обезличенный счётчик без cookie. Подробнее — в разделе «Статистика».</p>
+          </section>
+
+          <section id="stats">
+            <h2>Статистика</h2>
+            <p>GoatCounter считает просмотры страниц, источники переходов, браузер, страну и размер экрана. Клики по кнопкам скачивания и Telegram учитываются как отдельные события.</p>
+            <ul>
+              <li>Нет cookie и постоянных идентификаторов посетителя.</li>
+              <li>Нет профилей, рекламных трекеров и передачи медицинских данных.</li>
+              <li>Скрипт загружается с <span class="mono">gc.zgo.at</span>, данные хранятся на GoatCounter.</li>
+              <li>Блокировщик рекламы может не отправить статистику — это нормально.</li>
+            </ul>
+            <div class="note-box">GoatCounter не даёт доступа к устройству и не видит содержимое APK. Это статистика сайта, а не приложений.</div>
           </section>
 
           <section id="polka">
@@ -128,7 +141,7 @@
 
           <section id="contact">
             <h2>Связь</h2>
-            <p>По вопросам приложений и сайта: <a href="https://t.me/dmitru_fairy" target="_blank" rel="noopener" style="color:#e07a4a">Telegram @dmitru_fairy</a>.</p>
+            <p>По вопросам приложений и сайта: <a href="https://t.me/dmitru_fairy" data-goatcounter-click="telegram" data-goatcounter-title="Telegram @dmitru_fairy" target="_blank" rel="noopener" style="color:#e07a4a">Telegram @dmitru_fairy</a>.</p>
             <p>Страница обновлена 13 декабря 2026.</p>
           </section>
         </div>
@@ -164,7 +177,7 @@
           </div>
           <div class="footer-col">
             <h3>Связь</h3>
-            <a href="https://t.me/dmitru_fairy" target="_blank" rel="noopener">Telegram</a>
+            <a href="https://t.me/dmitru_fairy" data-goatcounter-click="telegram" data-goatcounter-title="Telegram @dmitru_fairy" target="_blank" rel="noopener">Telegram</a>
             <span>@dmitru_fairy</span>
           </div>
         </div>
@@ -179,5 +192,7 @@
   </footer>
 
   <script src="assets/js/site.js" defer></script>
+  <script data-goatcounter="https://dmitryprichal.goatcounter.com/count"
+          async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>
